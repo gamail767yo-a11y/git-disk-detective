@@ -8,6 +8,8 @@
 
 Git Disk Detective is a read-only Rust command-line report for an explicitly chosen local repository. It separates on-disk observations from estimates of what is reachable through Git refs, so two names pointing into the same history are not mistaken for separate copies of every object. It does not delete data, repack, prune, or change the repository.
 
+[Worked example: Why 245 + 327 overcounts the reachable objects](docs/field-note.md)
+
 ## What this tells you that a single size number does not
 
 The [checked-in synthetic comparison](proof/oracle.json) matched 23 independent observations from Git and direct file lengths. For the ordinary and checkpoint refs in that one disposable repository:
