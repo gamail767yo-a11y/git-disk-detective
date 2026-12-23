@@ -172,7 +172,7 @@ fn rejects_bad_version_units_scope_shape_status_files_and_duplicate_fields() {
     }
 }
 #[test]
-fn exact_wide_deltas_and_legacy_v1_without_target_check() {
+fn exact_wide_deltas_with_unknown_direct_target_check() {
     let d = Area::new();
     let mut z = base();
     for (k, v) in z["storage"].as_object_mut().unwrap() {
@@ -180,7 +180,7 @@ fn exact_wide_deltas_and_legacy_v1_without_target_check() {
             *v = json!(0);
         }
     }
-    z["git"].as_object_mut().unwrap().remove("ref_targets");
+    z["git"]["ref_targets"] = Value::Null;
     let mut big = z.clone();
     big["storage"]["temporary_bytes"] = json!(u64::MAX);
     big["storage"]["pack_bytes"] = json!(u64::MAX);
@@ -217,4 +217,33 @@ fn checked_in_reports_reproduce_real_example_and_reject_positional_or_inconsiste
     let mut x = source;
     x["git"]["surprise"] = json!(PRIVATE);
     rejected(run(&a, &d.data(PRIVATE, &x)));
+}
+
+#[test]
+fn direct_target_fields_and_measured_ref_counts_must_match_the_v1_contract() {
+    let d = Area::new();
+    let a = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/proof/snapshot-comparison/before.json"
+    ));
+    let base: Value = serde_json::from_slice(&fs::read(a).unwrap()).unwrap();
+    for key in ["agent_ref_count", "other_ref_count"] {
+        let mut x = base.clone();
+        x["git"]["reachability"][key] = json!(999);
+        rejected(run(a, &d.data(PRIVATE, &x)));
+    }
+    let mut x = base;
+    x["git"].as_object_mut().unwrap().remove("ref_targets");
+    rejected(run(a, &d.data(PRIVATE, &x)));
+}
+#[cfg(unix)]
+#[test]
+fn static_nonregular_character_device_is_rejected_without_blocking() {
+    use std::os::unix::fs::FileTypeExt;
+    let device = Path::new("/dev/null");
+    assert!(fs::metadata(device).unwrap().file_type().is_char_device());
+    let d = Area::new();
+    let output = run(device, &d.file("valid", FIXTURE.as_bytes()));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("regular local snapshot file"));
+    rejected(output);
 }

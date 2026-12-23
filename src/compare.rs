@@ -35,7 +35,7 @@ struct Git {
     reachability_status: String,
     #[serde(deserialize_with = "nullable")]
     reachability_error: Option<String>,
-    // Historical v1 snapshots predate the additive ref_targets field.
+    #[serde(deserialize_with = "nullable")]
     ref_targets: Option<RefTargets>,
 }
 
@@ -53,11 +53,22 @@ struct Snapshot {
 impl Snapshot {
     fn read(path: &Path) -> Result<Self, &'static str> {
         let valid = |m: &fs::Metadata| m.is_file() && m.len() <= LIMIT;
-        if !valid(&fs::symlink_metadata(path).map_err(|_| FILE)?) {
+        // Like repository inspection, input paths must be stable and user-controlled.
+        // Do not treat this metadata check as an atomic open in a hostile directory.
+        let original = fs::symlink_metadata(path).map_err(|_| FILE)?;
+        if !valid(&original) {
             return Err(FILE);
         }
         let f = fs::File::open(path).map_err(|_| FILE)?;
-        if !valid(&f.metadata().map_err(|_| FILE)?) {
+        let opened = f.metadata().map_err(|_| FILE)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if (original.dev(), original.ino()) != (opened.dev(), opened.ino()) {
+                return Err(FILE);
+            }
+        }
+        if !valid(&opened) {
             return Err(FILE);
         }
         let mut buf = Vec::new();
@@ -117,8 +128,12 @@ impl Snapshot {
         if let Some(h) = &s.git.ref_targets {
             if h.agent_missing_targets > h.agent_refs_checked
                 || h.other_missing_targets > h.other_refs_checked
-                || (s.git.reachability.is_some()
-                    && (h.agent_missing_targets != 0 || h.other_missing_targets != 0))
+                || s.git.reachability.as_ref().is_some_and(|r| {
+                    h.agent_missing_targets != 0
+                        || h.other_missing_targets != 0
+                        || h.agent_refs_checked != r.agent_ref_count
+                        || h.other_refs_checked != r.other_ref_count
+                })
             {
                 return Err(BAD);
             }
