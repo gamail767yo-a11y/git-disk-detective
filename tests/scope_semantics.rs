@@ -90,6 +90,53 @@ fn decoded(result: Output) -> Value {
 }
 
 #[test]
+fn hard_links_are_counted_by_apparent_file_length() {
+    let s = Synthetic::new();
+    let before = s.report();
+    let info = s.git_dir().join("objects").join("info");
+    fs::create_dir_all(&info).unwrap();
+    let original = info.join("fixture-original");
+    let alias = info.join("fixture-hard-link");
+    let payload = b"data";
+    fs::write(&original, payload).unwrap();
+    match fs::hard_link(&original, &alias) {
+        Ok(()) => {}
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::Unsupported | std::io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            eprintln!("skipping hard-link fixture: hard links unavailable ({error})");
+            return;
+        }
+        Err(error) => panic!("could not create fixture hard link: {error}"),
+    }
+
+    let after = s.report();
+    assert_eq!(
+        after["storage"]["file_count"].as_u64().unwrap(),
+        before["storage"]["file_count"].as_u64().unwrap() + 2
+    );
+    assert_eq!(
+        after["storage"]["other_bytes"].as_u64().unwrap(),
+        before["storage"]["other_bytes"].as_u64().unwrap() + 2 * payload.len() as u64
+    );
+    assert_eq!(after["git"]["reachability"], before["git"]["reachability"]);
+    for path in [&original, &alias] {
+        assert_eq!(fs::read(path).unwrap(), payload);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let a = fs::metadata(&original).unwrap();
+        let b = fs::metadata(&alias).unwrap();
+        assert_eq!((a.dev(), a.ino()), (b.dev(), b.ino()));
+        assert_eq!(a.nlink(), 2);
+    }
+}
+
+#[test]
 fn agent_exclusive_bytes_fall_to_zero_when_an_ordinary_tag_pins_the_same_objects() {
     let s = Synthetic::new();
     let initially = s.report();

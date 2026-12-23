@@ -24,6 +24,13 @@ the other **enumerated refs**. It does not account for detached HEAD, reflogs,
 the index, worktrees, or unrelated retention. Neither this estimate nor the
 apparent inventory sum is a measure of reclaimable space.
 
+For example, consider a disposable fixture with a four-byte file under
+`.git/objects/info/` and a hard link to it in that same directory. The inventory
+sees two regular file paths: `storage.file_count` increases by two and
+`storage.other_bytes` by eight. The paths share one underlying file; eight bytes
+is their combined apparent length, not an allocation or reclaimable-space
+estimate.
+
 ## Unknown, zero and status
 
 | Field | When it is null or present |
