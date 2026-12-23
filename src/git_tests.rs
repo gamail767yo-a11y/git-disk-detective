@@ -368,3 +368,54 @@ fn git_process_explicitly_disallows_network_prompts_and_optional_locks() {
         );
     }
 }
+
+#[test]
+fn literal_root_set_equality_or_containment_skips_only_redundant_walks() {
+    // Root bytes have distinct synthetic weights. Duplicate ref names for one OID
+    // still count separately while the object walk itself must be performed only once.
+    let a = "a".repeat(40);
+    let b = "b".repeat(40);
+    let c = "c".repeat(40);
+    for (agents, others, calls, union, shared) in [
+        (vec![&a, &a], vec![&a], 1, 10, 10),
+        (vec![&a], vec![&a, &b], 2, 30, 10),
+        (vec![&a, &b], vec![&a], 2, 30, 10),
+        (vec![&a, &b], vec![&b, &c], 3, 60, 20),
+        (vec![&a], vec![&b], 3, 30, 0),
+    ] {
+        let mut raw = String::new();
+        for (scope, list) in [("refs/codex/turn-diffs", &agents), ("refs/tags", &others)] {
+            for (n, oid) in list.iter().enumerate() {
+                raw.push_str(&format!("{oid}\0{scope}/{n}\n"));
+            }
+        }
+        let roots = ref_rows(raw.as_bytes()).unwrap();
+        let mut observed_calls = 0;
+        let result = estimate_with(&roots, |input| {
+            observed_calls += 1;
+            Ok(input
+                .split(|&c| c == b'\n')
+                .filter(|s| !s.is_empty())
+                .map(|s| match s[0] {
+                    b'a' => 10,
+                    b'b' => 20,
+                    b'c' => 30,
+                    _ => panic!("unexpected test root"),
+                })
+                .sum())
+        })
+        .unwrap();
+        assert_eq!(
+            (
+                observed_calls,
+                result.union_reachable_bytes,
+                result.shared_reachable_bytes
+            ),
+            (calls, union, shared)
+        );
+        assert_eq!(
+            (result.agent_ref_count, result.other_ref_count),
+            (agents.len() as u64, others.len() as u64)
+        );
+    }
+}

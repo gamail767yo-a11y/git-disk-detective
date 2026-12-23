@@ -95,7 +95,8 @@ or a scan/setup failure.
 
 Refs in the exact `refs/codex/turn-diffs` namespace and under it form the
 checkpoint group. All other enumerated refs form the ordinary group. Git
-measures each reachable set and their union separately. The shared and checkpoint-only figures are derived from those overlapping sets. This is a
+measures the reachable groups and their union. Identical starting object IDs or
+literal containment between the two starting sets allow an exact measurement to be reused. The shared and checkpoint-only figures are derived from those overlapping sets. This is a
 comparison of the enumerated refs only: detached HEAD, reflogs, worktree
 state and the index are not extra reachability roots. Reflog files may still
 appear in the filesystem categories.
