@@ -1,0 +1,62 @@
+{
+  "git": {
+    "counts": {
+      "garbage_count": 1,
+      "garbage_kib": 0,
+      "in_pack": 0,
+      "loose_count": 9,
+      "loose_kib": 36,
+      "pack_kib": 0,
+      "packs": 0,
+      "prune_packable": 0
+    },
+    "reachability": {
+      "agent_exclusive_bytes": 325,
+      "agent_reachable_bytes": 557,
+      "agent_ref_count": 1,
+      "other_reachable_bytes": 232,
+      "other_ref_count": 2,
+      "shared_reachable_bytes": 232,
+      "union_reachable_bytes": 557
+    },
+    "reachability_error": null,
+    "reachability_status": "measured",
+    "ref_targets": {
+      "agent_missing_targets": 0,
+      "agent_refs_checked": 1,
+      "other_missing_targets": 0,
+      "other_refs_checked": 2
+    }
+  },
+  "measurement": {
+    "cleanup_performed": false,
+    "git_count_size_unit": "reported_kib",
+    "inventory_unit": "apparent_bytes",
+    "raw_paths_or_ref_names_included": false,
+    "reclaimable_space_estimated": false,
+    "ref_size_unit": "git_object_storage_estimate_bytes",
+    "scope": "refs/codex/turn-diffs",
+    "scope_includes_descendants": true
+  },
+  "notes": [
+    "Inventory uses apparent regular-file lengths, not filesystem allocation or working-tree size.",
+    "Git count-objects reports rounded KiB for size counters, not exact file lengths.",
+    "Ref figures use Git object storage estimates, not uncompressed object size or filesystem allocation.",
+    "Counts cover only the direct targets of refs enumerated by Git, not malformed refs omitted by Git, descendant objects, or overall repository integrity.",
+    "Ref sets can overlap. Other refs means the other enumerated refs, not detached HEAD, reflogs, worktree roots, or other retention.",
+    "Pack deltas and duplicate objects affect the selected representation and make these estimates sensitive to repacking.",
+    "Temporary names describe this scan only; matching files may still be active.",
+    "Read-only observation. No cleanup is performed, and nothing here estimates space that can be reclaimed."
+  ],
+  "schema_version": 1,
+  "storage": {
+    "file_count": 19,
+    "lfs_bytes": 22,
+    "loose_object_bytes": 862,
+    "other_bytes": 410,
+    "pack_bytes": 0,
+    "pack_index_bytes": 0,
+    "reflog_bytes": 0,
+    "temporary_bytes": 64
+  }
+}
