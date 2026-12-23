@@ -394,14 +394,25 @@ fn target_rows(
 }
 
 fn estimate(git_dir: &Path, refs: &RefRoots) -> Result<Reachability, &'static str> {
-    let agent = reachable_bytes(git_dir, &reach_input(refs.agent.iter()))?;
-    let other = reachable_bytes(git_dir, &reach_input(refs.other.iter()))?;
-    let union = if refs.agent.is_empty() {
-        other
-    } else if refs.other.is_empty() || refs.agent == refs.other {
-        agent
-    } else {
-        reachable_bytes(git_dir, &reach_input(refs.agent.union(&refs.other)))?
+    estimate_with(refs, |input| reachable_bytes(git_dir, input))
+}
+
+fn estimate_with(
+    refs: &RefRoots,
+    mut measure_bytes: impl FnMut(&[u8]) -> Result<u64, &'static str>,
+) -> Result<Reachability, &'static str> {
+    let agent = measure_bytes(&reach_input(refs.agent.iter()))?;
+    if refs.agent == refs.other {
+        // Identical object roots need one measurement; ref name counts can still differ.
+        return combine(refs.agent_count, refs.other_count, agent, agent, agent);
+    }
+    let other = measure_bytes(&reach_input(refs.other.iter()))?;
+    // Only literal root-set containment proves the union equals one input here.
+    // Never infer containment from equal byte counts, ancestry, or any shared root.
+    let union = match refs.agent.len().cmp(&refs.other.len()) {
+        std::cmp::Ordering::Less if refs.agent.is_subset(&refs.other) => other,
+        std::cmp::Ordering::Greater if refs.other.is_subset(&refs.agent) => agent,
+        _ => measure_bytes(&reach_input(refs.agent.union(&refs.other)))?,
     };
     combine(refs.agent_count, refs.other_count, agent, other, union)
 }

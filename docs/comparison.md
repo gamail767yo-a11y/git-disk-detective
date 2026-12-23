@@ -57,7 +57,7 @@ provides a read-only object-store inventory and additionally prints a cleanup
 plan. The [experimental `codex doctor` check discussed on #54955](https://github.com/openai/codex/issues/54955)
 also inventories loose objects, packs and temporary files, and counts Codex
 refs. This project focuses instead on a non-actionable, redacted capture:
-one explicit scope, equivalent Git counts, three separately measured
-reachability sets, and an explicit estimate of overlap. It never recommends
+one explicit scope, equivalent Git counts, reachability estimates for both ref groups
+and their union, and an explicit estimate of overlap. It never recommends
 deleting a named file. Both related tools are mentioned for scope only; this
 comparison did not run them.
