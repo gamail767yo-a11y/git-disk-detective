@@ -1,0 +1,220 @@
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+const BIN: &str = env!("CARGO_BIN_EXE_git-disk-detective");
+const FIXTURE: &str = include_str!("../proof/direct-targets.json");
+const PRIVATE: &str = "private-canary-that-must-not-appear";
+static ID: AtomicUsize = AtomicUsize::new(0);
+struct Area(PathBuf);
+impl Area {
+    fn new() -> Self {
+        let p = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "gdd-comparison-{}-{}",
+            std::process::id(),
+            ID.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&p).unwrap();
+        Self(p)
+    }
+    fn file(&self, k: &str, b: &[u8]) -> PathBuf {
+        let p = self.0.join(k);
+        fs::write(&p, b).unwrap();
+        p
+    }
+    fn data(&self, k: &str, v: &Value) -> PathBuf {
+        self.file(k, &serde_json::to_vec(v).unwrap())
+    }
+}
+impl Drop for Area {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn run(a: &Path, b: &Path) -> Output {
+    Command::new(BIN)
+        .arg("--compare")
+        .arg(a)
+        .arg(b)
+        .env("PATH", "")
+        .output()
+        .unwrap()
+}
+fn good(o: Output) -> String {
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(o.stderr.is_empty());
+    String::from_utf8(o.stdout).unwrap()
+}
+fn rejected(o: Output) {
+    assert_eq!(o.status.code(), Some(2));
+    assert!(o.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&o.stderr).contains(PRIVATE));
+}
+fn base() -> Value {
+    serde_json::from_str(FIXTURE).unwrap()
+}
+
+#[test]
+fn user_cli_compares_real_reports_after_the_repo_has_moved() {
+    let d = Area::new();
+    let dest = d.0.join(PRIVATE);
+    assert!(Command::new("sh")
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/build.sh"))
+        .arg(&dest)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let repo = dest.join("repo");
+    let capture = || {
+        let o = Command::new(BIN)
+            .arg(&repo)
+            .args(["--output", "json"])
+            .output()
+            .unwrap();
+        assert!(o.status.success());
+        o.stdout
+    };
+    let a = d.file("before.json", &capture());
+    fs::write(
+        repo.join(".git/objects/pack/tmp_pack_demo"),
+        vec![0u8; 1024],
+    )
+    .unwrap();
+    let b = d.file("after.json", &capture());
+    fs::rename(&repo, d.0.join("moved")).unwrap();
+    let ad = fs::read(&a).unwrap();
+    let bd = fs::read(&b).unwrap();
+    let out = good(run(&a, &b));
+    for label in ["Temporary files:", "Total apparent bytes:"] {
+        assert!(out
+            .lines()
+            .any(|l| l.starts_with(label) && l.ends_with("(delta +1024)")));
+    }
+    assert!(out.lines().any(|l| l.starts_with("Shared between groups:")
+        && !l.contains("unknown")
+        && l.ends_with("(delta 0)")));
+    assert!(!out.contains(PRIVATE));
+    assert!(out.contains("do not identify a writer"));
+    assert!(good(run(&b, &a)).contains("(delta -1024)"));
+    assert_eq!(ad, fs::read(a).unwrap());
+    assert_eq!(bd, fs::read(b).unwrap());
+}
+#[test]
+fn measured_zero_and_unknown_are_distinct_in_both_directions() {
+    let d = Area::new();
+    let mut x = base();
+    x["git"]["reachability_error"] = json!(PRIVATE);
+    let u = d.data(PRIVATE, &x);
+    x["git"]["reachability_status"] = json!("measured");
+    x["git"]["reachability_error"] = Value::Null;
+    x["git"]["ref_targets"] = Value::Null;
+    x["git"]["reachability"] = json!({"agent_ref_count":0,"other_ref_count":0,"agent_reachable_bytes":0,"other_reachable_bytes":0,"union_reachable_bytes":0,"shared_reachable_bytes":0,"agent_exclusive_bytes":0});
+    let m = d.data("measured", &x);
+    for (a, b, e) in [
+        (&u, &m, "unknown -> 0 (delta unknown)"),
+        (&m, &u, "0 -> unknown (delta unknown)"),
+        (&u, &u, "unknown -> unknown (delta unknown)"),
+        (&m, &m, "0 -> 0 (delta 0)"),
+    ] {
+        let out = good(run(a, b));
+        assert!(out.contains(&format!("Checkpoint-only among enumerated refs: {e}")));
+        assert!(!out.contains(PRIVATE));
+    }
+}
+#[test]
+fn rejects_bad_version_units_scope_shape_status_files_and_duplicate_fields() {
+    let d = Area::new();
+    let a = d.file("ok", FIXTURE.as_bytes());
+    let base = base();
+    for (key, val) in [
+        ("/schema_version", json!(2)),
+        ("/storage/file_count", json!(-1)),
+        ("/storage/file_count", json!(1.1)),
+        ("/git/counts/loose_kib", json!("42")),
+        ("/measurement/inventory_unit", json!("blocks")),
+        ("/measurement/scope", json!(PRIVATE)),
+        ("/measurement/scope_includes_descendants", json!(false)),
+        ("/measurement/reclaimable_space_estimated", json!(true)),
+        ("/git/reachability_status", json!("measured")),
+        ("/git/reachability_error", Value::Null),
+        ("/git/ref_targets/agent_missing_targets", json!(99)),
+    ] {
+        let mut x = base.clone();
+        *x.pointer_mut(key).unwrap() = val;
+        let p = d.data(PRIVATE, &x);
+        rejected(run(&a, &p));
+        rejected(run(&p, &a));
+    }
+    let mut x = base.clone();
+    x["git"].as_object_mut().unwrap().remove("reachability");
+    rejected(run(&a, &d.data(PRIVATE, &x)));
+    for raw in [
+        format!("{FIXTURE} trailing"),
+        FIXTURE.replace(
+            "\"schema_version\": 1",
+            "\"schema_version\": 2, \"schema_version\": 1",
+        ),
+        " ".repeat(128 * 1024 + 1),
+    ] {
+        rejected(run(&a, &d.file(PRIVATE, raw.as_bytes())));
+    }
+    rejected(run(&a, &d.0));
+    rejected(run(&a, &d.0.join("missing")));
+    #[cfg(unix)]
+    {
+        let l = d.0.join("link");
+        std::os::unix::fs::symlink(&a, &l).unwrap();
+        rejected(run(&a, &l));
+    }
+}
+#[test]
+fn exact_wide_deltas_and_legacy_v1_without_target_check() {
+    let d = Area::new();
+    let mut z = base();
+    for (k, v) in z["storage"].as_object_mut().unwrap() {
+        if k.ends_with("_bytes") {
+            *v = json!(0);
+        }
+    }
+    z["git"].as_object_mut().unwrap().remove("ref_targets");
+    let mut big = z.clone();
+    big["storage"]["temporary_bytes"] = json!(u64::MAX);
+    big["storage"]["pack_bytes"] = json!(u64::MAX);
+    let a = d.data("zero", &z);
+    let b = d.data("big", &big);
+    let n = i128::from(u64::MAX) * 2;
+    assert!(good(run(&a, &b)).contains(&format!("Total apparent bytes: 0 -> {n} (delta +{n})")));
+    assert!(good(run(&b, &a)).contains(&format!("Total apparent bytes: {n} -> 0 (delta -{n})")));
+}
+
+#[test]
+fn checked_in_reports_reproduce_real_example_and_reject_positional_or_inconsistent_data() {
+    let root = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/proof/snapshot-comparison"
+    ));
+    let a = root.join("before.json");
+    let b = root.join("after.json");
+    assert_eq!(
+        good(run(&a, &b)),
+        fs::read_to_string(root.join("result.txt")).unwrap()
+    );
+    let d = Area::new();
+    let source: Value = serde_json::from_slice(&fs::read(&b).unwrap()).unwrap();
+    for (key, v) in [
+        ("/storage", json!([0, 0, 0, 0, 0, 0, 0, 0])),
+        ("/git/ref_targets", json!([0, 0, 0, 0])),
+        ("/git/reachability/shared_reachable_bytes", json!(u64::MAX)),
+    ] {
+        let mut x = source.clone();
+        *x.pointer_mut(key).unwrap() = v;
+        rejected(run(&a, &d.data(PRIVATE, &x)));
+    }
+    let mut x = source;
+    x["git"]["surprise"] = json!(PRIVATE);
+    rejected(run(&a, &d.data(PRIVATE, &x)));
+}

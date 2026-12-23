@@ -1,3 +1,5 @@
+mod compare;
+
 use git_disk_detective::{git, report, scan, types::Report};
 use std::{
     env,
@@ -9,6 +11,7 @@ use std::{
 
 const HELP: &str = concat!("git-disk-detective ", env!("CARGO_PKG_VERSION"), "\n\
 Usage: git-disk-detective <REPO> [--output text|json|html]\n\
+       git-disk-detective --compare BEFORE.json AFTER.json\n\
 \n\
 Scan the explicit repository's local Git metadata and estimate reachability from enumerated refs.\n\
 The agent scope is refs/codex/turn-diffs and descendants. Reports do not estimate recoverable space.\n\
@@ -26,6 +29,7 @@ enum Output {
 enum Options {
     Help,
     Version,
+    Compare { before: PathBuf, after: PathBuf },
     Inspect { repository: PathBuf, output: Output },
 }
 
@@ -46,6 +50,20 @@ where
         } else {
             Options::Version
         });
+    }
+    if first == "--compare" {
+        let mut path = || {
+            args.next()
+                .filter(|s| !s.is_empty() && !s.to_str().is_some_and(|s| s.starts_with('-')))
+                .map(PathBuf::from)
+                .ok_or("--compare requires BEFORE.json AFTER.json")
+        };
+        let before = path()?;
+        let after = path()?;
+        if args.next().is_some() {
+            return Err("--compare takes exactly two snapshot files");
+        }
+        return Ok(Options::Compare { before, after });
     }
     if first.is_empty() || first.to_str().is_some_and(|arg| arg.starts_with('-')) {
         return Err("expected a repository path before options");
@@ -75,6 +93,7 @@ where
 
 fn render(options: Options) -> Result<String, &'static str> {
     let (path, output) = match options {
+        Options::Compare { before, after } => return compare::files(&before, &after),
         Options::Help => return Ok(HELP.to_owned()),
         Options::Version => {
             return Ok(format!(

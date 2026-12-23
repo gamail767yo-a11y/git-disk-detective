@@ -35,6 +35,30 @@ Pass a conventional local repository root or a standalone bare repo. No data is 
 
 [Successful native push builds](https://github.com/gamail767yo-a11y/git-disk-detective/actions/workflows/ci.yml) can contain a tar.gz and SHA-256 file in the **Artifacts** section, named for the actual operating system and architecture tested in that job. These are signed-in GitHub Actions downloads with limited retention, not crates.io packages. Extract the archive and use `./git-disk-detective` with the same arguments. Verify the archive with `sha256sum -c` (Linux) or `shasum -a 256 -c` (macOS). Only successful native build jobs supply an artifact.
 
+## What grew between two sessions?
+
+From this source checkout, save two reports for the **same repository**, before and after the activity you want to compare. Keep the two files outside the repository you are measuring. Then run:
+
+```sh
+git-disk-detective /path/to/repo --output json > before.json
+# Later, after your normal activity in that same repository:
+git-disk-detective /path/to/repo --output json > after.json
+git-disk-detective --compare before.json after.json
+```
+
+Try the comparison without scanning anything: `cargo run --locked -- --compare proof/snapshot-comparison/before.json proof/snapshot-comparison/after.json`.
+The [actual output](proof/snapshot-comparison/result.txt) from a disposable fixture separates a 1 KiB temporary-file increase from unchanged checkpoint estimates:
+
+```text
+Temporary files: 64 -> 1088 (delta +1024)
+Total apparent bytes: 1358 -> 2382 (delta +1024)
+Checkpoint-only among enumerated refs: 325 -> 325 (delta 0)
+```
+
+Only the supplied JSON files are read during comparison; no Git process, repository lookup, network, or cleanup. Deltas are after minus before, not reclaimable disk space. If either reachability estimate is unavailable, its delta is `unknown`, never assumed zero. Refs can overlap, and repacking can change the estimate. The snapshots deliberately do not identify a repository, timestamp or writer: the CLI cannot tell if you supplied different repositories, reversed their order, or scanned during concurrent changes.
+
+The command accepts the documented v1 report with matching measurement units and ref scope, including older v1 reports without `git.ref_targets`. It rejects unrecognized shapes/fields, special files, symlink inputs and inputs larger than 128 KiB; invalid/incompatible input exits 2 without echoing filenames or supplied text. This first version compares apparent file bytes and the union/shared/checkpoint-only reachability estimates. It does not compare Git's rounded KiB counters or ref-health counts.
+
 ## Build and try the synthetic demo
 
 Use Git with `rev-list --disk-usage` support

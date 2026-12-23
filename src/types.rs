@@ -1,9 +1,10 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Apparent lengths of ordinary file pathnames inside the selected Git metadata.
 /// The classes are disjoint; this is not block allocation or hardlink deduplication.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Storage {
     pub loose_object_bytes: u64,
     pub pack_bytes: u64,
@@ -16,7 +17,8 @@ pub struct Storage {
 }
 
 /// Values reported by Git count-objects -v; size units are Git's KiB.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GitCounts {
     pub loose_count: u64,
     pub loose_kib: u64,
@@ -29,7 +31,8 @@ pub struct GitCounts {
 }
 
 /// Estimates for the selected ref roots only. No field means reclaimable space.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Reachability {
     pub agent_ref_count: u64,
     pub other_ref_count: u64,
@@ -41,7 +44,8 @@ pub struct Reachability {
 }
 
 /// Direct targets of refs enumerated by Git, not a full object integrity check.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RefTargets {
     pub agent_refs_checked: u64,
     pub other_refs_checked: u64,

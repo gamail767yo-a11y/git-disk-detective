@@ -1,0 +1,19 @@
+Snapshot comparison: before -> after (after minus before)
+Repository identity is not recorded. Use two snapshots of the same repository.
+
+Apparent regular-file lengths (bytes):
+Loose objects: 862 -> 862 (delta 0)
+Pack files: 0 -> 0 (delta 0)
+Pack indexes: 0 -> 0 (delta 0)
+Temporary files: 64 -> 1088 (delta +1024)
+LFS storage: 22 -> 22 (delta 0)
+Reflogs: 0 -> 0 (delta 0)
+Other files: 410 -> 410 (delta 0)
+Total apparent bytes: 1358 -> 2382 (delta +1024)
+
+Estimated Git object-storage bytes (overlapping ref sets; do not add rows):
+Union of enumerated refs: 557 -> 557 (delta 0)
+Shared between groups: 232 -> 232 (delta 0)
+Checkpoint-only among enumerated refs: 325 -> 325 (delta 0)
+
+These changes do not identify a writer, allocated disk usage, or reclaimable space. Nothing was changed.
