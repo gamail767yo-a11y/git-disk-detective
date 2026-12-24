@@ -1,0 +1,4 @@
+# Shell recipes and committed byte-exact text proofs must preserve LF on Windows.
+*.sh text eol=lf
+proof/*.txt text eol=lf
+proof/**/*.txt text eol=lf

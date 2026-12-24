@@ -1,3 +1,5 @@
+mod common;
+
 use serde_json::Value;
 use std::{
     fs,
@@ -38,8 +40,8 @@ impl Synthetic {
             base,
         };
         assert!(Command::new("sh")
-            .arg(BUILD)
-            .arg(&fixture.base)
+            .arg(common::shell_fixture_path(Path::new(BUILD)))
+            .arg(common::shell_fixture_path(&fixture.base))
             .arg("loose")
             .output()
             .unwrap()

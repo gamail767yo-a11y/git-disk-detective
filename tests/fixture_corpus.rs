@@ -1,3 +1,5 @@
+mod common;
+
 use git_disk_detective::scan::scan;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -48,8 +50,8 @@ impl Fixture {
             git_dir,
         };
         let result = Command::new("sh")
-            .arg(RECIPE)
-            .arg(&fixture.root)
+            .arg(common::shell_fixture_path(Path::new(RECIPE)))
+            .arg(common::shell_fixture_path(&fixture.root))
             .arg(layout)
             .output()
             .unwrap();

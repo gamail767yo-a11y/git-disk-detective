@@ -1,3 +1,5 @@
+mod common;
+
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -62,8 +64,8 @@ fn user_cli_compares_real_reports_after_the_repo_has_moved() {
     let d = Area::new();
     let dest = d.0.join(PRIVATE);
     assert!(Command::new("sh")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/build.sh"))
-        .arg(&dest)
+        .arg(common::shell_fixture_path(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/build.sh"))))
+        .arg(common::shell_fixture_path(&dest))
         .output()
         .unwrap()
         .status
