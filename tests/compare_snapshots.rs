@@ -1,3 +1,5 @@
+mod common;
+
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -12,7 +14,7 @@ static ID: AtomicUsize = AtomicUsize::new(0);
 struct Area(PathBuf);
 impl Area {
     fn new() -> Self {
-        let p = std::env::temp_dir().canonicalize().unwrap().join(format!(
+        let p = common::test_temp_parent().join(format!(
             "gdd-comparison-{}-{}",
             std::process::id(),
             ID.fetch_add(1, Ordering::Relaxed)
@@ -62,8 +64,8 @@ fn user_cli_compares_real_reports_after_the_repo_has_moved() {
     let d = Area::new();
     let dest = d.0.join(PRIVATE);
     assert!(Command::new("sh")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/build.sh"))
-        .arg(&dest)
+        .arg(common::shell_fixture_path(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/build.sh"))))
+        .arg(common::shell_fixture_path(&dest))
         .output()
         .unwrap()
         .status
@@ -75,7 +77,7 @@ fn user_cli_compares_real_reports_after_the_repo_has_moved() {
             .args(["--output", "json"])
             .output()
             .unwrap();
-        assert!(o.status.success());
+        assert!(o.status.success(), "synthetic capture failed: {}", String::from_utf8_lossy(&o.stderr));
         o.stdout
     };
     let a = d.file("before.json", &capture());

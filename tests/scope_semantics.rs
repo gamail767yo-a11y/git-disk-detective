@@ -1,3 +1,5 @@
+mod common;
+
 use serde_json::Value;
 use std::{
     fs,
@@ -18,7 +20,7 @@ struct Synthetic {
 
 impl Synthetic {
     fn new() -> Self {
-        let parent = std::env::temp_dir().canonicalize().unwrap();
+        let parent = common::test_temp_parent();
         let scratch = loop {
             let candidate = parent.join(format!(
                 "git-disk-scope-{}-{}",
@@ -38,8 +40,8 @@ impl Synthetic {
             base,
         };
         assert!(Command::new("sh")
-            .arg(BUILD)
-            .arg(&fixture.base)
+            .arg(common::shell_fixture_path(Path::new(BUILD)))
+            .arg(common::shell_fixture_path(&fixture.base))
             .arg("loose")
             .output()
             .unwrap()

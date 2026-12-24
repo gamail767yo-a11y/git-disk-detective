@@ -1,3 +1,5 @@
+mod common;
+
 use serde_json::Value;
 use std::{
     fs,
@@ -10,7 +12,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
     fn new(commit: bool) -> Self {
-        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
+        let root = common::test_temp_parent().join(format!(
             "gdd-ref-targets-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

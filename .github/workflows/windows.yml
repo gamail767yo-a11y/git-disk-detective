@@ -1,0 +1,32 @@
+name: Windows compatibility probe
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      # Git for Windows provides sh for the existing shell-based fixtures.
+      - name: Run existing test suite without skipping Windows failures
+        shell: bash
+        run: cargo +1.100.1 test --locked --no-fail-fast
+      - name: Build and exercise the native executable independently
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ('${{ runner.arch }}' -ne 'X64') { throw 'Expected Windows x64' }
+          cargo +1.100.1 build --release --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+          python scripts/windows_probe.py target/release/git-disk-detective.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Native compatibility probe failed' }
