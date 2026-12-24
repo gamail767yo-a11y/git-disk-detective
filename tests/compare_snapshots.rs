@@ -77,7 +77,7 @@ fn user_cli_compares_real_reports_after_the_repo_has_moved() {
             .args(["--output", "json"])
             .output()
             .unwrap();
-        assert!(o.status.success());
+        assert!(o.status.success(), "synthetic capture failed: {}", String::from_utf8_lossy(&o.stderr));
         o.stdout
     };
     let a = d.file("before.json", &capture());

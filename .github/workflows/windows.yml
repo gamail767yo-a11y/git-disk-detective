@@ -19,7 +19,7 @@ jobs:
       # Git for Windows provides sh for the existing shell-based fixtures.
       - name: Run existing test suite without skipping Windows failures
         shell: bash
-        run: cargo +1.100.1 test --locked
+        run: cargo +1.100.1 test --locked --no-fail-fast
       - name: Build and exercise the native executable independently
         if: ${{ !cancelled() }}
         shell: pwsh
