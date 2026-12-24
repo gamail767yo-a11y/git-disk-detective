@@ -20,7 +20,7 @@ struct Synthetic {
 
 impl Synthetic {
     fn new() -> Self {
-        let parent = std::env::temp_dir().canonicalize().unwrap();
+        let parent = common::test_temp_parent();
         let scratch = loop {
             let candidate = parent.join(format!(
                 "git-disk-scope-{}-{}",

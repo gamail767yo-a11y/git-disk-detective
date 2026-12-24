@@ -1,6 +1,6 @@
 //! Translate the path handed to the synthetic POSIX-shell fixture only.
 //! Application path validation and repository inputs remain native paths.
-use std::{ffi::OsString, path::Path};
+use std::{ffi::OsString, path::{Path, PathBuf}};
 
 pub fn shell_fixture_path(path: &Path) -> OsString {
     #[cfg(windows)]
@@ -18,4 +18,14 @@ pub fn shell_fixture_path(path: &Path) -> OsString {
     {
         path.as_os_str().to_owned()
     }
+}
+
+/// Use the host's physical Unix test parent to avoid incidental /var symlinks.
+/// On Windows, create synthetic fixtures under the ordinary native TEMP path.
+/// Verbatim namespace paths are not substituted for ordinary user CLI paths.
+pub fn test_temp_parent() -> PathBuf {
+    let native = std::env::temp_dir();
+    #[cfg(unix)]
+    let native = native.canonicalize().expect("physical test temporary parent");
+    native
 }

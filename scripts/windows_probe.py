@@ -60,6 +60,18 @@ with tempfile.TemporaryDirectory(prefix="windows-probe-") as temp:
     assert report["storage"]["file_count"] > 0
     assert report["git"]["reachability_status"] == "measured"
 
+    # Check the same synthetic repo via both path forms. If Git does not accept
+    # the verbatim namespace, it must fail closed rather than emit a report.
+    if os.name == "nt":
+        extended_path = "\\\\?\\" + str(repo)
+        extended = scan(Path(extended_path))
+        if extended.returncode == 0:
+            assert json.loads(extended.stdout) == report
+            print("Verbatim local path also matches ordinary path")
+        else:
+            assert extended.returncode == 2 and not extended.stdout
+            print("Verbatim local path not supported; ordinary path remains tested")
+
     (repo / "sample.txt").write_bytes(b"second synthetic file\n")
     git(repo, "add", "sample.txt")
     git(repo, "commit", "--quiet", "-m", "synthetic change")

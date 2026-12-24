@@ -14,7 +14,7 @@ static ID: AtomicUsize = AtomicUsize::new(0);
 struct Area(PathBuf);
 impl Area {
     fn new() -> Self {
-        let p = std::env::temp_dir().canonicalize().unwrap().join(format!(
+        let p = common::test_temp_parent().join(format!(
             "gdd-comparison-{}-{}",
             std::process::id(),
             ID.fetch_add(1, Ordering::Relaxed)

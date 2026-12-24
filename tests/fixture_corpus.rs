@@ -22,8 +22,8 @@ struct Fixture {
 impl Fixture {
     fn new(layout: &str) -> Self {
         // macOS TMPDIR may have symbolic path components; fixture canonicalizes
-        // only the system temporary root before creating its own new directory.
-        let temp = std::env::temp_dir().canonicalize().unwrap();
+        // only the Unix test root; Windows uses its ordinary native TEMP path.
+        let temp = common::test_temp_parent();
         let dir = loop {
             let path = temp.join(format!(
                 "git-disk-detective-test-{}-{}",
