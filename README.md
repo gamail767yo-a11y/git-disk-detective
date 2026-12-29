@@ -26,6 +26,20 @@ A simple sum would double-count the measured 43-byte overlap. These are Git's ob
 
 ## Quickstart
 
+**Use the [published v0.2.1 release](https://github.com/gamail767yo-a11y/git-disk-detective/releases/tag/v0.2.1) without installing Rust.** Its tested binary archives are available for Linux x86-64 (glibc 2.39 or newer) and macOS ARM64 (Apple Silicon; deployment target macOS 11.0, CI tested on macOS 26). The release is not a crates.io package.
+
+Download the matching `.tar.gz` and its `.sha256` file to the same directory. For Linux, for example:
+
+```sh
+sha256sum -c git-disk-detective-linux-x86_64.tar.gz.sha256
+tar -xzf git-disk-detective-linux-x86_64.tar.gz
+./git-disk-detective /absolute/path/to/local/repo --output json
+```
+
+For Apple Silicon, use `git-disk-detective-darwin-arm64.tar.gz` and `shasum -a 256 -c git-disk-detective-darwin-arm64.tar.gz.sha256`, then extract and run the same CLI. Windows and Intel macOS are not included in this published release.
+
+Alternatively, build from this source checkout:
+
 ```sh
 git clone https://github.com/gamail767yo-a11y/git-disk-detective.git
 cd git-disk-detective
@@ -39,7 +53,7 @@ Pass a conventional local repository root or a standalone bare repo. No data is 
 
 ## What grew between two sessions?
 
-From this source checkout, save two reports for the **same repository**, before and after the activity you want to compare. Keep the two files outside the repository you are measuring. Then run:
+With the published v0.2.1 CLI or this source checkout, save two reports for the **same repository**, before and after the activity you want to compare. Keep the two files outside the repository you are measuring. Then run:
 
 ```sh
 git-disk-detective /path/to/repo --output json > before.json
@@ -59,7 +73,7 @@ Checkpoint-only among enumerated refs: 325 -> 325 (delta 0)
 
 Only the supplied JSON files are read during comparison; no Git process, repository lookup, network, or cleanup. Deltas are after minus before, not reclaimable disk space. If either reachability estimate is unavailable, its delta is `unknown`, never assumed zero. Refs can overlap, and repacking can change the estimate. The snapshots deliberately do not identify a repository, timestamp or writer: the CLI cannot tell if you supplied different repositories, reversed their order, or scanned during concurrent changes.
 
-The command accepts the documented v1 report with matching measurement units and ref scope, as emitted by the published v0.2.0 release and this checkout. A documented nullable field must be present, even when it is null. Use ordinary, completed files in a directory you control; neither files nor path components may be replaced while the comparison runs. This is not an atomic or hostile-filesystem reader. It rejects unrecognized shapes/fields, a static symlink or special file at the input filename, and inputs larger than 128 KiB; invalid/incompatible input exits 2 without echoing filenames or supplied text. This first version compares apparent file bytes and the union/shared/checkpoint-only reachability estimates. It does not compare Git's rounded KiB counters or ref-health counts.
+The command accepts the documented v1 report with matching measurement units and ref scope, as emitted by the published v0.2.0 and v0.2.1 releases and this checkout. A documented nullable field must be present, even when it is null. Use ordinary, completed files in a directory you control; neither files nor path components may be replaced while the comparison runs. This is not an atomic or hostile-filesystem reader. It rejects unrecognized shapes/fields, a static symlink or special file at the input filename, and inputs larger than 128 KiB; invalid/incompatible input exits 2 without echoing filenames or supplied text. This first version compares apparent file bytes and the union/shared/checkpoint-only reachability estimates. It does not compare Git's rounded KiB counters or ref-health counts.
 
 ## Build and try the synthetic demo
 
