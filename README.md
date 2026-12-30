@@ -51,6 +51,29 @@ Pass a conventional local repository root or a standalone bare repo. No data is 
 
 [Successful native push builds](https://github.com/gamail767yo-a11y/git-disk-detective/actions/workflows/ci.yml) can contain a tar.gz and SHA-256 file in the **Artifacts** section, named for the actual operating system and architecture tested in that job. These are signed-in GitHub Actions downloads with limited retention, not crates.io packages. Extract the archive and use `./git-disk-detective` with the same arguments. Verify the archive with `sha256sum -c` (Linux) or `shasum -a 256 -c` (macOS). Only successful native build jobs supply an artifact.
 
+### Windows x64: build the tested source revision
+
+The published v0.2.1 archives do not include Windows. If you use Windows x64, you can build the source revision checked by the [native Windows CI run](https://github.com/gamail767yo-a11y/git-disk-detective/actions/runs/52732816594). This is a tested source-build path, not a downloadable Windows release or a claim about every Windows configuration.
+
+Install Git for Windows, Rustup (with the `x86_64-pc-windows-msvc` host), and the required MSVC build tools. In a new PowerShell window, run:
+
+```powershell
+git clone https://github.com/gamail767yo-a11y/git-disk-detective.git
+Set-Location git-disk-detective
+git checkout --detach b9c0fb5ec11f28d82d77719ece86fedb2ea831cb
+rustup toolchain install 1.100.1 --profile minimal
+cargo +1.100.1 build --release --locked
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+$cli = Join-Path (Get-Location) 'target\release\git-disk-detective.exe'
+& $cli --version
+# Replace the following placeholder with a conventional local repository path.
+& $cli 'C:\path\to\local\repo' --output json
+```
+
+The exact revision passed 114 Rust tests on the hosted Windows x64 runner. The native executable reported `0.2.1`; a separate synthetic probe checked scans, offline snapshot comparison, and rejection of directory junctions in repository paths and Git metadata. To repeat that probe instead of scanning your own data, install Python 3 and run `python scripts/windows_probe.py $cli` from the source directory. It creates and removes only its own temporary synthetic fixture.
+
+Use an ordinary local drive path, not a linked worktree, junction, UNC path, or extended `\\?\` path. The latter was rejected during CI; network paths were not verified. Git Disk Detective neither enumerates all repositories on your drive nor repairs or reclaims storage. For an investigation of checkpoint growth, save the report and use the read-only comparison below.
+
 ## What grew between two sessions?
 
 With the published v0.2.1 CLI or this source checkout, save two reports for the **same repository**, before and after the activity you want to compare. Keep the two files outside the repository you are measuring. Then run:
