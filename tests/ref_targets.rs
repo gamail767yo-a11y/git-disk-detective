@@ -157,3 +157,69 @@ fn human_and_json_reports_redact_paths_ref_names_and_ids_without_mutation() {
     assert_eq!(fs::read(&r).unwrap(), initial);
     assert_eq!(fs::metadata(&r).unwrap().modified().unwrap(), timestamp);
 }
+
+#[test]
+fn packed_missing_checkpoint_is_counted_redacted_and_not_repaired() {
+    let repo = Fixture::new(true);
+    let head = git(&repo.0, &["rev-parse", "HEAD"]);
+    assert_ne!(head, MISSING);
+    git(&repo.0, &["pack-refs", "--all", "--prune"]);
+
+    let packed = repo.0.join(".git/packed-refs");
+    let ordinary = repo.0.join(".git/refs/heads/synthetic");
+    let checkpoint_ref = "refs/codex/turn-diffs/checkpoints/packed-private-marker";
+    let checkpoint = repo.0.join(".git").join(checkpoint_ref);
+    assert!(!ordinary.exists(), "ordinary ref must also be packed");
+    assert!(!checkpoint.exists(), "checkpoint must not exist as a loose ref");
+
+    // Two sorted, syntactically valid packed refs. Only the ordinary target
+    // exists in this disposable repository; writing the absent checkpoint
+    // directly lets us exercise observation without invoking Git repair.
+    let fixture = format!(
+        "# pack-refs with: sorted\n{MISSING} {checkpoint_ref}\n{head} refs/heads/synthetic\n"
+    );
+    fs::write(&packed, fixture.as_bytes()).unwrap();
+    let direct = git(
+        &repo.0,
+        &["for-each-ref", "--format=%(objectname) %(refname)"],
+    );
+    let expected_missing = format!("{MISSING} {checkpoint_ref}");
+    let expected_present = format!("{head} refs/heads/synthetic");
+    assert!(direct.lines().any(|line| line == expected_missing));
+    assert!(direct.lines().any(|line| line == expected_present));
+
+    let head_file = repo.0.join(".git/HEAD");
+    let packed_bytes = fs::read(&packed).unwrap();
+    let packed_time = fs::metadata(&packed).unwrap().modified().unwrap();
+    let head_bytes = fs::read(&head_file).unwrap();
+    let head_time = fs::metadata(&head_file).unwrap().modified().unwrap();
+
+    let report = repo.json();
+    let observed = &report["git"]["ref_targets"];
+    assert_eq!(observed["agent_refs_checked"], 1);
+    assert_eq!(observed["agent_missing_targets"], 1);
+    assert_eq!(observed["other_refs_checked"], 1);
+    assert_eq!(observed["other_missing_targets"], 0);
+    assert_eq!(report["git"]["reachability_status"], "unavailable");
+    assert!(report["git"]["reachability"].is_null());
+    assert!(report["storage"]["file_count"].as_u64().unwrap() > 0);
+    assert_eq!(report["measurement"]["cleanup_performed"], false);
+
+    for format in ["json", "text", "html"] {
+        let rendered = repo.report(format);
+        assert!(!rendered.contains("packed-private-marker"));
+        assert!(!rendered.contains(MISSING));
+        assert!(!rendered.contains(head.as_str()));
+        assert!(!rendered.contains(repo.0.to_str().unwrap()));
+        assert!(
+            rendered.to_lowercase().contains("missing direct targets")
+                || rendered.contains("agent_missing_targets")
+        );
+    }
+    assert_eq!(fs::read(&packed).unwrap(), packed_bytes);
+    assert_eq!(fs::metadata(&packed).unwrap().modified().unwrap(), packed_time);
+    assert_eq!(fs::read(&head_file).unwrap(), head_bytes);
+    assert_eq!(fs::metadata(&head_file).unwrap().modified().unwrap(), head_time);
+    assert!(!ordinary.exists());
+    assert!(!checkpoint.exists());
+}
