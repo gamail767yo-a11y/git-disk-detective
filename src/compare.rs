@@ -157,7 +157,11 @@ fn row(out: &mut String, name: &str, a: Option<i128>, b: Option<i128>) {
     writeln!(out, "{name}: {} -> {} (delta {delta})", value(a), value(b)).unwrap();
 }
 
-pub(crate) fn files(before: &Path, after: &Path) -> Result<String, &'static str> {
+pub(crate) fn files(
+    before: &Path,
+    after: &Path,
+    include_ref_targets: bool,
+) -> Result<String, &'static str> {
     let a = Snapshot::read(before)?;
     let b = Snapshot::read(after)?;
     let mut out = String::from("Snapshot comparison: before -> after (after minus before)\nRepository identity is not recorded. Use two snapshots of the same repository.\n\nApparent regular-file lengths (bytes):\n");
@@ -208,6 +212,24 @@ pub(crate) fn files(before: &Path, after: &Path) -> Result<String, &'static str>
             a.git.reachability.as_ref().map(|r| get(r).into()),
             b.git.reachability.as_ref().map(|r| get(r).into()),
         );
+    }
+    if include_ref_targets {
+        out.push_str("\nDirect ref target observations (counts; not full integrity checks):\n");
+        let targets: [(&str, fn(&RefTargets) -> u64); 4] = [
+            ("Checkpoint refs checked", |r| r.agent_refs_checked),
+            ("Checkpoint refs with missing direct targets", |r| r.agent_missing_targets),
+            ("Other refs checked", |r| r.other_refs_checked),
+            ("Other refs with missing direct targets", |r| r.other_missing_targets),
+        ];
+        for (name, get) in targets {
+            row(
+                &mut out,
+                name,
+                a.git.ref_targets.as_ref().map(|r| get(r).into()),
+                b.git.ref_targets.as_ref().map(|r| get(r).into()),
+            );
+        }
+        out.push_str("Counts cover each snapshot's enumerated refs, not which individual refs changed or the health of descendants.\n");
     }
     out.push_str("\nThese changes do not identify a writer, allocated disk usage, or reclaimable space. Nothing was changed.\n");
     Ok(out)

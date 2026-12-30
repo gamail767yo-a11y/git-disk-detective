@@ -37,10 +37,14 @@ impl Drop for Area {
     }
 }
 fn run(a: &Path, b: &Path) -> Output {
+    run_with(a, b, &[])
+}
+fn run_with(a: &Path, b: &Path, options: &[&str]) -> Output {
     Command::new(BIN)
         .arg("--compare")
         .arg(a)
         .arg(b)
+        .args(options)
         .env("PATH", "")
         .output()
         .unwrap()
@@ -248,4 +252,89 @@ fn static_nonregular_character_device_is_rejected_without_blocking() {
     let output = run(device, &d.file("valid", FIXTURE.as_bytes()));
     assert!(String::from_utf8_lossy(&output.stderr).contains("regular local snapshot file"));
     rejected(output);
+}
+
+#[test]
+fn opt_in_direct_target_delta_reports_real_missing_checkpoint_without_repair() {
+    let d = Area::new();
+    let dest = d.0.join(PRIVATE);
+    assert!(Command::new("sh")
+        .arg(common::shell_fixture_path(Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"), "/fixtures/build.sh"
+        ))))
+        .arg(common::shell_fixture_path(&dest))
+        .output().unwrap().status.success());
+    let repo = dest.join("repo");
+    let capture = || {
+        let o = Command::new(BIN).arg(&repo).args(["--output", "json"]).output().unwrap();
+        assert!(o.status.success());
+        assert!(o.stderr.is_empty());
+        o.stdout
+    };
+    let before = capture();
+    let target = repo.join(".git/refs/codex/turn-diffs/synthetic");
+    let missing = "0000000000000000000000000000000000000001";
+    fs::write(&target, format!("{missing}\n")).unwrap();
+    let after = capture();
+    let original = fs::read(&target).unwrap();
+    let a = d.file("before.json", &before);
+    let b = d.file("after.json", &after);
+    let plain = good(run(&a, &b));
+    assert!(plain.lines().any(|line| line.starts_with("Total apparent bytes:") && line.ends_with("(delta 0)")));
+    assert!(!plain.contains("Direct ref target observations"));
+    let opts = ["--include-ref-targets"];
+    let out = good(run_with(&a, &b, &opts));
+    for row in [
+        "Checkpoint refs checked: 1 -> 1 (delta 0)",
+        "Checkpoint refs with missing direct targets: 0 -> 1 (delta +1)",
+        "Other refs checked: 2 -> 2 (delta 0)",
+        "Other refs with missing direct targets: 0 -> 0 (delta 0)",
+    ] {
+        assert!(out.contains(row), "missing aggregate row: {row}");
+    }
+    assert!(good(run_with(&b, &a, &opts)).contains(
+        "Checkpoint refs with missing direct targets: 1 -> 0 (delta -1)"
+    ));
+    assert!(!out.contains(PRIVATE) && !out.contains(missing));
+    assert_eq!(fs::read(target).unwrap(), original);
+    assert_eq!(fs::read(a).unwrap(), before);
+    assert_eq!(fs::read(b).unwrap(), after);
+}
+
+#[test]
+fn opt_in_direct_target_delta_distinguishes_unknown_zero_and_large_values() {
+    let d = Area::new();
+    let mut unknown = base();
+    unknown["git"]["ref_targets"] = Value::Null;
+    let u = d.data("unknown", &unknown);
+    let mut zero = unknown.clone();
+    zero["git"]["ref_targets"] = json!({"agent_refs_checked":0,"agent_missing_targets":0,"other_refs_checked":0,"other_missing_targets":0});
+    let z = d.data("zero", &zero);
+    let mut big = zero;
+    big["git"]["ref_targets"]["agent_refs_checked"] = json!(u64::MAX);
+    big["git"]["ref_targets"]["agent_missing_targets"] = json!(u64::MAX);
+    let b = d.data("big", &big);
+    let opts = ["--include-ref-targets"];
+    for (a, b, row) in [
+        (&u, &z, "unknown -> 0 (delta unknown)"),
+        (&z, &u, "0 -> unknown (delta unknown)"),
+        (&u, &u, "unknown -> unknown (delta unknown)"),
+        (&z, &z, "0 -> 0 (delta 0)"),
+    ] {
+        let out = good(run_with(a, b, &opts));
+        for label in [
+            "Checkpoint refs checked",
+            "Checkpoint refs with missing direct targets",
+            "Other refs checked",
+            "Other refs with missing direct targets",
+        ] {
+            assert!(out.contains(&format!("{label}: {row}")));
+        }
+    }
+    assert!(good(run_with(&z, &b, &opts)).contains(&format!("Checkpoint refs with missing direct targets: 0 -> {} (delta +{})", u64::MAX, u64::MAX)));
+    assert!(good(run_with(&b, &z, &opts)).contains(&format!("Checkpoint refs with missing direct targets: {} -> 0 (delta -{})", u64::MAX, u64::MAX)));
+    rejected(run_with(&z, &b, &["--include-ref-targets", "--include-ref-targets"]));
+    rejected(run_with(&z, &b, &[PRIVATE]));
+    big["git"]["ref_targets"]["agent_refs_checked"] = json!(0);
+    rejected(run_with(&z, &d.data("invalid", &big), &opts));
 }

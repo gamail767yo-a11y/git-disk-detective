@@ -125,7 +125,23 @@ Checkpoint-only among enumerated refs: 325 -> 325 (delta 0)
 
 Only the supplied JSON files are read during comparison; no Git process, repository lookup, network, or cleanup. Deltas are after minus before, not reclaimable disk space. If either reachability estimate is unavailable, its delta is `unknown`, never assumed zero. Refs can overlap, and repacking can change the estimate. The snapshots deliberately do not identify a repository, timestamp or writer: the CLI cannot tell if you supplied different repositories, reversed their order, or scanned during concurrent changes.
 
-The command accepts the documented v1 report with matching measurement units and ref scope, as emitted by the published v0.2.0 and v0.2.1 releases and this checkout. A documented nullable field must be present, even when it is null. Use ordinary, completed files in a directory you control; neither files nor path components may be replaced while the comparison runs. This is not an atomic or hostile-filesystem reader. It rejects unrecognized shapes/fields, a static symlink or special file at the input filename, and inputs larger than 128 KiB; invalid/incompatible input exits 2 without echoing filenames or supplied text. This first version compares apparent file bytes and the union/shared/checkpoint-only reachability estimates. It does not compare Git's rounded KiB counters or ref-health counts.
+The command accepts the documented v1 report with matching measurement units and ref scope, as emitted by the published v0.2.0 and v0.2.1 releases and this checkout. A documented nullable field must be present, even when it is null. Use ordinary, completed files in a directory you control; neither files nor path components may be replaced while the comparison runs. This is not an atomic or hostile-filesystem reader. It rejects unrecognized shapes/fields, a static symlink or special file at the input filename, and inputs larger than 128 KiB; invalid/incompatible input exits 2 without echoing filenames or supplied text. This first version compares apparent file bytes and the union/shared/checkpoint-only reachability estimates. It does not compare Git's rounded KiB counters.
+
+The default output remains unchanged; on the development branch, append `--include-ref-targets` to
+compare the counts of enumerated checkpoint and other refs checked and their
+missing direct targets:
+
+```sh
+cargo run --locked -- --compare /path/to/before.json /path/to/after.json --include-ref-targets
+```
+
+This opt-in flag is not in the published v0.2.1 binary. A direct-target count
+can change even when apparent bytes remain unchanged and reachability
+becomes unavailable (see the motivation in [Codex #69700](https://github.com/openai/codex/issues/69700)).
+Null checks remain unknown, never zero. These are aggregate counts, not
+evidence of which ref changed, what caused it, or whether the repository is
+healthy; the command still reads only the two supplied snapshots and
+performs no repair or cleanup.
 
 ## Build and try the synthetic demo
 

@@ -11,7 +11,7 @@ use std::{
 
 const HELP: &str = concat!("git-disk-detective ", env!("CARGO_PKG_VERSION"), "\n\
 Usage: git-disk-detective <REPO> [--output text|json|html]\n\
-       git-disk-detective --compare BEFORE.json AFTER.json\n\
+       git-disk-detective --compare BEFORE.json AFTER.json [--include-ref-targets]\n\
 \n\
 Scan the explicit repository's local Git metadata and estimate reachability from enumerated refs.\n\
 The agent scope is refs/codex/turn-diffs and descendants. Reports do not estimate recoverable space.\n\
@@ -29,7 +29,11 @@ enum Output {
 enum Options {
     Help,
     Version,
-    Compare { before: PathBuf, after: PathBuf },
+    Compare {
+        before: PathBuf,
+        after: PathBuf,
+        include_ref_targets: bool,
+    },
     Inspect { repository: PathBuf, output: Output },
 }
 
@@ -60,10 +64,16 @@ where
         };
         let before = path()?;
         let after = path()?;
-        if args.next().is_some() {
-            return Err("--compare takes exactly two snapshot files");
-        }
-        return Ok(Options::Compare { before, after });
+        let include_ref_targets = match args.next() {
+            None => false,
+            Some(flag) if flag == "--include-ref-targets" && args.next().is_none() => true,
+            _ => return Err("--compare takes two snapshot files and optional --include-ref-targets"),
+        };
+        return Ok(Options::Compare {
+            before,
+            after,
+            include_ref_targets,
+        });
     }
     if first.is_empty() || first.to_str().is_some_and(|arg| arg.starts_with('-')) {
         return Err("expected a repository path before options");
@@ -93,7 +103,13 @@ where
 
 fn render(options: Options) -> Result<String, &'static str> {
     let (path, output) = match options {
-        Options::Compare { before, after } => return compare::files(&before, &after),
+        Options::Compare {
+            before,
+            after,
+            include_ref_targets,
+        } => {
+            return compare::files(&before, &after, include_ref_targets)
+        }
         Options::Help => return Ok(HELP.to_owned()),
         Options::Version => {
             return Ok(format!(
