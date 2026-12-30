@@ -98,6 +98,22 @@ git-disk-detective /path/to/repo --output json > after.json
 git-disk-detective --compare before.json after.json
 ```
 
+**Windows snapshot encoding:** Use PowerShell 7.4 or newer for the native-command `>` examples above (check `$LASTEXITCODE` after each capture). [Beginning in 7.4, native stdout redirection preserves the original bytes](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection). Windows PowerShell 5.1 writes `>` output as [UTF-16LE](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_character_encoding). The v0.2.1 comparison reader expects UTF-8 JSON without a byte-order mark (BOM); a UTF-16 or BOM-prefixed UTF-8 snapshot is rejected, not interpreted as zero.
+
+For an existing snapshot captured successfully in Windows PowerShell 5.1, run the following in the directory containing that report (outside the measured repository). This makes a new UTF-8 copy; it does not change the original. Choose another output name if it already exists.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $source = (Resolve-Path -LiteralPath 'before.json' -ErrorAction Stop).ProviderPath
+    $destination = Join-Path (Get-Location).Path 'before-utf8.json'
+    if (Test-Path -LiteralPath $destination) { throw 'Choose a new output name' }
+    [System.IO.File]::WriteAllText($destination, [System.IO.File]::ReadAllText($source))
+}
+```
+
+Repeat for `after.json` with a different destination such as `after-utf8.json`, then compare the two new files. Microsoft's [.NET reader](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.readalltext) detects a UTF BOM and the [default text writer](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.writealltext) writes UTF-8 without one. This is an encoding conversion for a completed local JSON report, not a repair or recovery of missing report data.
+
 Try the comparison without scanning anything: `cargo run --locked -- --compare proof/snapshot-comparison/before.json proof/snapshot-comparison/after.json`.
 The [actual output](proof/snapshot-comparison/result.txt) from a disposable fixture separates a 1 KiB temporary-file increase from unchanged checkpoint estimates:
 
