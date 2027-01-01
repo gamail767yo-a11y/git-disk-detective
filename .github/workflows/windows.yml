@@ -30,3 +30,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
           python scripts/windows_probe.py target/release/git-disk-detective.exe
           if ($LASTEXITCODE -ne 0) { throw 'Native compatibility probe failed' }
+
+      - name: Package and verify the Windows x64 development candidate
+        if: ${{ success() }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B -m unittest discover -s scripts -p 'test_package_windows.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Package checks failed' }
+          $revision = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve source revision' }
+          $dist = Join-Path $env:RUNNER_TEMP 'gdd-dist'
+          python scripts/package_windows.py target/release/git-disk-detective.exe $dist $revision
+          if ($LASTEXITCODE -ne 0) { throw 'Package creation failed' }
+          $archiveName = 'git-disk-detective-windows-x86_64.zip'
+          $archive = Join-Path $dist $archiveName
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $receipt = (Get-Content -LiteralPath "$archive.sha256" -Raw).Trim()
+          if ($receipt -cne "$hash  $archiveName") { throw 'Archive checksum mismatch' }
+          $extracted = Join-Path $env:RUNNER_TEMP 'gdd-verified-windows-package'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extracted
+          python scripts/windows_probe.py (Join-Path $extracted 'git-disk-detective.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'Extracted package probe failed' }
+      - name: Upload tested Windows candidate
+        if: ${{ github.event_name == 'push' && success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: git-disk-detective-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/gdd-dist/*
+          if-no-files-found: error
+          retention-days: 30

@@ -49,11 +49,36 @@ cargo build --release --locked
 
 Pass a conventional local repository root or a standalone bare repo. No data is removed.
 
-[Successful native push builds](https://github.com/gamail767yo-a11y/git-disk-detective/actions/workflows/ci.yml) can contain a tar.gz and SHA-256 file in the **Artifacts** section, named for the actual operating system and architecture tested in that job. These are signed-in GitHub Actions downloads with limited retention, not crates.io packages. Extract the archive and use `./git-disk-detective` with the same arguments. Verify the archive with `sha256sum -c` (Linux) or `shasum -a 256 -c` (macOS). Only successful native build jobs supply an artifact.
+[Successful native push builds](https://github.com/gamail767yo-a11y/git-disk-detective/actions/workflows/ci.yml) can contain a native archive and SHA-256 file in the **Artifacts** section, named for the actual operating system and architecture tested in that job. These are signed-in GitHub Actions downloads with limited retention, not crates.io packages. Extract the archive and use `./git-disk-detective` with the same arguments. Verify the archive with `sha256sum -c` (Linux) or `shasum -a 256 -c` (macOS). Only successful native build jobs supply an artifact.
 
-### Windows x64: build the tested source revision
+### Windows x64: candidate artifact or tested source build
 
-The published v0.2.1 archives do not include Windows. If you use Windows x64, you can build the source revision checked by the [native Windows CI run](https://github.com/gamail767yo-a11y/git-disk-detective/actions/runs/52732816594). This is a tested source-build path, not a downloadable Windows release or a claim about every Windows configuration.
+The published v0.2.1 archives do not include Windows. The
+[Windows compatibility workflow](https://github.com/gamail767yo-a11y/git-disk-detective/actions/workflows/windows.yml)
+now includes candidate packaging: only a successful native Windows x64 push
+run that passes the test suite, binary probe, checksum and extracted binary
+probe uploads its ZIP and SHA-256 file. The ZIP contains an explicit
+`BUILD-REVISION.txt` development label and commit SHA; it is not a stable
+release. If no successful packaging artifact is available, use the
+previously verified source-build path below.
+
+For an available candidate download, keep both files together in a fresh
+directory. In PowerShell, verify the checksum before extraction:
+
+```powershell
+$zip = 'git-disk-detective-windows-x86_64.zip'
+$actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -cne "$actual  $zip") {
+    throw 'Archive checksum mismatch'
+}
+if (Test-Path -LiteralPath 'gdd-candidate') { throw 'Choose a fresh extraction directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath 'gdd-candidate'
+Get-Content -LiteralPath 'gdd-candidate/BUILD-REVISION.txt'
+& './gdd-candidate/git-disk-detective.exe' --version
+if ($LASTEXITCODE -ne 0) { throw 'Version check failed' }
+```
+
+If you use Windows x64, you can build the source revision checked by the [native Windows CI run](https://github.com/gamail767yo-a11y/git-disk-detective/actions/runs/52732816594). This is a tested source-build path, not a downloadable Windows release or a claim about every Windows configuration.
 
 Install Git for Windows, Rustup (with the `x86_64-pc-windows-msvc` host), and the required MSVC build tools. In a new PowerShell window, start from an ordinary writable local directory and run this block together. It creates a fresh parent directory; if that directory already exists, stop and choose another name.
 
