@@ -2,7 +2,7 @@
 
 **[▶ Watch the short video walkthrough (MP4)](https://github.com/gamail767yo-a11y/git-disk-detective/releases/download/v0.2.0/git-disk-detective-narrated-v3.mp4)**
 
-[**Try the no-install proof demo**](https://gamail767yo-a11y.github.io/git-disk-detective/) · [**Download latest release**](https://github.com/gamail767yo-a11y/git-disk-detective/releases/latest)
+[**Try the no-install proof demo**](https://gamail767yo-a11y.github.io/git-disk-detective/) · [**Stable v0.2.1 (Linux x86-64, macOS ARM64)**](https://github.com/gamail767yo-a11y/git-disk-detective/releases/tag/v0.2.1) · [**Windows x64 (CI candidate)**](#windows-x64-candidate-artifact-or-tested-source-build)
 
 **Find out where a Git repository is using space before changing anything.**
 
@@ -62,8 +62,16 @@ probe uploads its ZIP and SHA-256 file. The ZIP contains an explicit
 release. If no successful packaging artifact is available, use the
 previously verified source-build path below.
 
-For an available candidate download, keep both files together in a fresh
-directory. In PowerShell, verify the checksum before extraction:
+For an available candidate, sign in to GitHub and select a successful
+**main** push in the workflow above with a completed upload step. In that
+run's **Artifacts**, download `git-disk-detective-Windows-X64`. Artifacts
+expire after 30 days; use the source-build fallback if none is available.
+
+First extract the downloaded outer GitHub Actions ZIP into a fresh directory.
+Open PowerShell in the directory containing both
+`git-disk-detective-windows-x86_64.zip` and its `.sha256` file. Install
+Git for Windows and make sure `git` is on PATH. Verify the inner archive
+checksum before extracting it:
 
 ```powershell
 $zip = 'git-disk-detective-windows-x86_64.zip'
